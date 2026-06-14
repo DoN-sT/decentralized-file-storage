@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DecentraVault — Decentralized File Storage</title>
+  <meta name="description" content="A decentralized file storage dApp powered by IPFS and Polygon blockchain. Upload, pin, and permanently store your files on-chain." />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwindcss.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
+          },
+          colors: {
+            surface: {
+              900: '#0c0f1a',
+              800: '#111528',
+              700: '#181d35',
+              600: '#1f2642',
+            },
+            accent: {
+              indigo: '#6366f1',
+              violet: '#8b5cf6',
+              emerald: '#34d399',
+              cyan: '#22d3ee',
+            }
+          },
+          animation: {
+            'gradient-x': 'gradient-x 6s ease infinite',
+            'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'float': 'float 6s ease-in-out infinite',
+            'slide-up': 'slide-up 0.5s ease-out',
+            'fade-in': 'fade-in 0.4s ease-out',
+            'shimmer': 'shimmer 2s linear infinite',
+          },
+          keyframes: {
+            'gradient-x': {
+              '0%, 100%': { 'background-position': '0% 50%' },
+              '50%': { 'background-position': '100% 50%' },
+            },
+            'float': {
+              '0%, 100%': { transform: 'translateY(0px)' },
+              '50%': { transform: 'translateY(-10px)' },
+            },
+            'slide-up': {
+              '0%': { opacity: '0', transform: 'translateY(20px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            },
+            'fade-in': {
+              '0%': { opacity: '0' },
+              '100%': { opacity: '1' },
+            },
+            'shimmer': {
+              '0%': { 'background-position': '-200% 0' },
+              '100%': { 'background-position': '200% 0' },
+            },
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Ethers.js v6 via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6/dist/ethers.umd.min.js"></script>
+
+  <style>
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #111528; }
+    ::-webkit-scrollbar-thumb { background: #6366f1; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #8b5cf6; }
+
+    /* Gradient text helper */
+    .gradient-text {
+      background: linear-gradient(135deg, #6366f1, #8b5cf6, #22d3ee);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* Glass morphism card */
+    .glass-card {
+      background: rgba(17, 21, 40, 0.6);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(99, 102, 241, 0.15);
+    }
+
+    /* Animated border gradient */
+    .border-glow {
+      position: relative;
+    }
+    .border-glow::before {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6, #22d3ee, #6366f1);
+      background-size: 300% 300%;
+      animation: gradient-x 6s ease infinite;
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      opacity: 0.5;
+      transition: opacity 0.3s ease;
+    }
+    .border-glow:hover::before {
+      opacity: 1;
+    }
+
+    /* Upload drop zone styling */
+    .drop-zone {
+      border: 2px dashed rgba(99, 102, 241, 0.3);
+      transition: all 0.3s ease;
+    }
+    .drop-zone:hover,
+    .drop-zone.drag-over {
+      border-color: #6366f1;
+      background: rgba(99, 102, 241, 0.05);
+    }
+
+    /* Shimmer loading skeleton */
+    .shimmer-bg {
+      background: linear-gradient(90deg, transparent 25%, rgba(99, 102, 241, 0.08) 50%, transparent 75%);
+      background-size: 200% 100%;
+      animation: shimmer 2s linear infinite;
+    }
+
+    /* Floating orbs background */
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.15;
+      pointer-events: none;
+    }
+
+    /* Status log entry animation */
+    .log-entry {
+      animation: slide-up 0.3s ease-out;
+    }
+
+    /* Tooltip */
+    .tooltip-trigger:hover .tooltip-content {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+    .tooltip-content {
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(4px);
+      transition: all 0.2s ease;
+    }
+
+    /* Button press effect */
+    .btn-press:active {
+      transform: scale(0.97);
+    }
+
+    /* File link hover */
+    .file-link {
+      transition: all 0.2s ease;
+    }
+    .file-link:hover {
+      transform: translateX(4px);
+      background: rgba(99, 102, 241, 0.08);
+    }
+  </style>
+</head>
+
+<body class="bg-surface-900 text-slate-200 font-sans min-h-screen overflow-x-hidden">
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <!-- BACKGROUND DECORATIVE ORBS                             -->
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+    <div class="orb w-[500px] h-[500px] bg-indigo-600 -top-40 -left-40 animate-pulse-slow"></div>
+    <div class="orb w-[400px] h-[400px] bg-violet-600 top-1/3 -right-32 animate-float"></div>
+    <div class="orb w-[350px] h-[350px] bg-cyan-500 -bottom-32 left-1/4 animate-pulse-slow" style="animation-delay: 2s;"></div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <!-- MAIN APPLICATION CONTAINER                             -->
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+
+    <!-- ─── FILE:// PROTOCOL WARNING BANNER ─── -->
+    <div id="protocol-warning" class="hidden mb-6 animate-slide-up">
+      <div class="flex items-start gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-sm">
+        <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+        </svg>
+        <div>
+          <p class="font-semibold text-red-300 mb-1">⚠ MetaMask won't work on <code class="font-mono bg-red-500/20 px-1 rounded">file://</code> URLs</p>
+          <p class="text-red-400/80 text-xs leading-relaxed">
+            You've opened this file directly in your browser. MetaMask only injects into <code class="font-mono bg-red-500/20 px-1 rounded">http://</code> pages.<br/>
+            <strong class="text-red-300">Fix:</strong> Open a terminal in the project folder and run:
+            <code class="block mt-2 px-3 py-2 rounded-lg bg-surface-900 text-emerald-300 font-mono text-xs">python -m http.server 8080</code>
+            Then open <a href="http://localhost:8080" class="underline text-cyan-400 hover:text-cyan-300" target="_blank">http://localhost:8080</a> in your browser.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── HEADER ─── -->
+    <header class="text-center mb-10 animate-fade-in">
+      <div class="inline-flex items-center gap-3 mb-4">
+        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+          <svg class="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+          </svg>
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-bold gradient-text tracking-tight">DecentraVault</h1>
+      </div>
+      <p class="text-slate-400 text-sm sm:text-base max-w-lg mx-auto leading-relaxed">
+        Permanent, censorship-resistant file storage powered by <span class="text-indigo-400 font-medium">IPFS</span> &amp;
+        <span class="text-violet-400 font-medium">Polygon Blockchain</span>
+      </p>
+    </header>
+
+    <!-- ─── WALLET CONNECTION CARD ─── -->
+    <section id="wallet-section" class="mb-8 animate-slide-up" style="animation-delay: 0.1s;">
+      <div class="glass-card rounded-2xl p-6 border-glow">
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-surface-700 flex items-center justify-center">
+              <svg class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-sm font-semibold text-slate-300">Wallet Status</h2>
+              <p id="wallet-status-text" class="text-xs text-slate-500">Not connected</p>
+            </div>
+          </div>
+
+          <!-- Connect Button (shown when disconnected) -->
+          <button
+            id="btn-connect-wallet"
+            onclick="connectWallet()"
+            class="btn-press group relative inline-flex items-center gap-2.5 px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold text-sm
+                   shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40 hover:from-indigo-500 hover:to-violet-500
+                   transition-all duration-300 cursor-pointer"
+          >
+            <svg class="w-5 h-5 transition-transform group-hover:rotate-12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
+            </svg>
+            Connect MetaMask
+          </button>
+
+          <!-- Wallet Address (shown when connected) -->
+          <div id="wallet-address-display" class="hidden items-center gap-2.5">
+            <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400/50"></div>
+            <span id="wallet-address" class="font-mono text-sm font-semibold text-emerald-400 tracking-wide"></span>
+            <button id="btn-copy-address" onclick="copyAddress()" class="tooltip-trigger relative p-1.5 rounded-lg hover:bg-surface-700 transition-colors cursor-pointer" title="Copy address">
+              <svg class="w-4 h-4 text-slate-500 hover:text-slate-300 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── NETWORK BADGE ─── -->
+    <div id="network-badge" class="hidden mb-8 animate-fade-in">
+      <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-violet-500/10 border border-violet-500/20 text-xs font-medium text-violet-300">
+        <div class="w-1.5 h-1.5 rounded-full bg-violet-400"></div>
+        Polygon Amoy Testnet
+      </div>
+    </div>
+
+    <!-- ─── FILE UPLOAD CARD ─── -->
+    <section id="upload-section" class="mb-8 animate-slide-up opacity-0" style="animation-delay: 0.2s; animation-fill-mode: forwards;">
+      <div class="glass-card rounded-2xl p-6 border-glow">
+        <div class="flex items-center gap-3 mb-5">
+          <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-cyan-500/20 to-indigo-500/20 flex items-center justify-center">
+            <svg class="w-5 h-5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-lg font-bold text-slate-100">Upload to IPFS</h2>
+            <p class="text-xs text-slate-500">Pin your file permanently on the decentralized web</p>
+          </div>
+        </div>
+
+        <!-- Drop Zone / File Input -->
+        <div id="drop-zone" class="drop-zone rounded-xl p-8 text-center mb-5 cursor-pointer" onclick="document.getElementById('file-input').click()">
+          <div id="drop-zone-content">
+            <svg class="w-10 h-10 text-slate-600 mx-auto mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            <p class="text-sm text-slate-500 mb-1">Drag &amp; drop your file here, or <span class="text-indigo-400 font-medium">browse</span></p>
+            <p class="text-xs text-slate-600">Any file type supported</p>
+          </div>
+          <div id="file-selected-info" class="hidden">
+            <div class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20">
+              <svg class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+              </svg>
+              <span id="file-name-display" class="text-sm text-indigo-300 font-medium"></span>
+              <span id="file-size-display" class="text-xs text-slate-500"></span>
+            </div>
+          </div>
+          <input type="file" id="file-input" class="hidden" onchange="handleFileSelect(event)" />
+        </div>
+
+        <!-- Upload Button -->
+        <button
+          id="btn-upload"
+          onclick="uploadFile()"
+          disabled
+          class="btn-press w-full py-3.5 rounded-xl font-semibold text-sm transition-all duration-300 cursor-pointer
+                 disabled:opacity-40 disabled:cursor-not-allowed disabled:bg-surface-700 disabled:text-slate-600
+                 bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/20
+                 hover:shadow-indigo-500/40 hover:from-indigo-500 hover:to-violet-500"
+        >
+          <span id="upload-btn-text" class="flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+            </svg>
+            Upload File
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ─── LIVE STATUS LOG ─── -->
+    <section id="status-section" class="mb-8 animate-slide-up opacity-0" style="animation-delay: 0.3s; animation-fill-mode: forwards;">
+      <div class="glass-card rounded-2xl p-6 border-glow">
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 flex items-center justify-center">
+            <svg class="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-lg font-bold text-slate-100">Live Status</h2>
+            <p class="text-xs text-slate-500">Real-time operation progress</p>
+          </div>
+        </div>
+        <div id="status-log" class="space-y-2 max-h-48 overflow-y-auto rounded-xl bg-surface-900/60 p-4 font-mono text-xs">
+          <div class="flex items-center gap-2 text-slate-600">
+            <span class="text-slate-700">›</span>
+            <span>Awaiting connection...</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── ON-CHAIN FILE VAULT ─── -->
+    <section id="vault-section" class="mb-12 animate-slide-up opacity-0" style="animation-delay: 0.4s; animation-fill-mode: forwards;">
+      <div class="glass-card rounded-2xl p-6 border-glow">
+        <div class="flex items-center justify-between mb-5">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-violet-500/20 to-indigo-500/20 flex items-center justify-center">
+              <svg class="w-5 h-5 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/>
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-lg font-bold text-slate-100">On-Chain File Vault</h2>
+              <p class="text-xs text-slate-500">Your permanently stored files on the blockchain</p>
+            </div>
+          </div>
+          <button
+            id="btn-refresh-vault"
+            onclick="loadUserFiles()"
+            class="btn-press p-2.5 rounded-xl bg-surface-700 hover:bg-surface-600 transition-all duration-200 cursor-pointer group"
+            title="Refresh file list"
+          >
+            <svg id="refresh-icon" class="w-4 h-4 text-slate-400 group-hover:text-indigo-400 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- File List Container -->
+        <div id="vault-file-list" class="space-y-2">
+          <div class="flex flex-col items-center justify-center py-10 text-slate-600">
+            <svg class="w-12 h-12 mb-3 text-slate-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/>
+            </svg>
+            <p class="text-sm font-medium">No files yet</p>
+            <p class="text-xs text-slate-700 mt-1">Connect your wallet and upload your first file</p>
+          </div>
+        </div>
+
+        <!-- File count -->
+        <div id="vault-footer" class="hidden mt-4 pt-4 border-t border-slate-800/50 flex items-center justify-between">
+          <span class="text-xs text-slate-600"><span id="file-count">0</span> files stored on-chain</span>
+          <span class="text-xs text-slate-700">Polygon Amoy Testnet</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── FOOTER ─── -->
+    <footer class="text-center pb-8 animate-fade-in" style="animation-delay: 0.6s;">
+      <div class="flex items-center justify-center gap-2 text-xs text-slate-700">
+        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+        </svg>
+        <span>Secured by IPFS &amp; Polygon Blockchain</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <!-- APPLICATION LOGIC                                       -->
+  <!-- ═══════════════════════════════════════════════════════ -->
+  <script>
+    // ╔═══════════════════════════════════════════════════════╗
+    // ║  CONFIGURATION — Replace placeholders before use     ║
+    // ╚═══════════════════════════════════════════════════════╝
+    const CONFIG = {
+      // ── Smart Contract ──
+      CONTRACT_ADDRESS: "PASTE_YOUR_CONTRACT_ADDRESS_HERE",
+
+      // ── Pinata IPFS Pinning Service ──
+      PINATA_JWT: "PASTE_YOUR_PINATA_JWT_HERE",
+      PINATA_API_URL: "https://api.pinata.cloud/pinning/pinFileToIPFS",
+
+      // ── IPFS Public Gateway for viewing files ──
+      IPFS_GATEWAY: "https://gateway.pinata.cloud/ipfs/",
+
+      // ── Polygon Amoy Testnet Chain ID (hex) ──
+      AMOY_CHAIN_ID: "0x13882", // 80002 in decimal
+
+      // ── Smart Contract ABI (minimal — must match your deployed contract) ──
+      CONTRACT_ABI: [
+        "function uploadFile(string memory _cid) public",
+        "function getUserFiles() public view returns (string[] memory)"
+      ],
+    };
+
+    // ╔═══════════════════════════════════════════════════════╗
+    // ║  APPLICATION STATE                                    ║
+    // ╚═══════════════════════════════════════════════════════╝
+    let provider = null;
+    let signer = null;
+    let contract = null;
+    let connectedAddress = null;
+    let selectedFile = null;
+
+    // ╔═══════════════════════════════════════════════════════╗
+    // ║  UTILITY FUNCTIONS                                    ║
+    // ╚═══════════════════════════════════════════════════════╝
+
+    /**
+     * Truncates an Ethereum address for display: 0x1234...abcd
+     */
+    function shortenAddress(address) {
+      return `${address.slice(0, 6)}...${address.slice(-4)}`;
+    }
+
+    /**
+     * Formats file size into human-readable string.
+     */
+    function formatFileSize(bytes) {
+      if (bytes === 0) return '0 Bytes';
+      const k = 1024;
+      const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    /**
+     * Appends a timestamped entry to the live status log.
+     */
+    function addStatusLog(message, type = 'info') {
+      const log = document.getElementById('status-log');
+
+      const colorMap = {
+        info: 'text-slate-400',
+        loading: 'text-cyan-400',
+        success: 'text-emerald-400',
+        error: 'text-red-400',
+        warning: 'text-amber-400',
+      };
+
+      const iconMap = {
+        info: '○',
+        loading: '⟳',
+        success: '✓',
+        error: '✗',
+        warning: '⚠',
+      };
+
+      const now = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      const entry = document.createElement('div');
+      entry.className = `log-entry flex items-start gap-2 ${colorMap[type]}`;
+      entry.innerHTML = `
+        <span class="text-slate-700 shrink-0">${now}</span>
+        <span class="shrink-0">${iconMap[type]}</span>
+        <span>${message}</span>
+      `;
+
+      log.appendChild(entry);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    /**
+     * Copies the connected wallet address to the clipboard.
+     */
+    async function copyAddress() {
+      if (!connectedAddress) return;
+      try {
+        await navigator.clipboard.writeText(connectedAddress);
+        addStatusLog('Wallet address copied to clipboard', 'info');
+      } catch (err) {
+        addStatusLog('Failed to copy address', 'error');
+      }
+    }
+
+    // ╔═══════════════════════════════════════════════════════╗
+    // ║  DRAG & DROP HANDLING                                 ║
+    // ╚═══════════════════════════════════════════════════════╝
+    const dropZone = document.getElementById('drop-zone');
+
+    ['dragenter', 'dragover'].forEach(event => {
+      dropZone.addEventListener(event, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add('drag-over');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(event => {
+      dropZone.addEventListener(event, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('drag-over');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        document.getElementById('file-input').files = files;
+        handleFileSelect({ target: { files } });
+      }
+    });
+
+    // ╔═══════════════════════════════════════════════════════╗
+    // ║  FILE SELECTION HANDLER                               ║
+    // ╚═══════════════════════════════════════════════════════╝
+    function handleFileSelect(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      selectedFile = file;
+
+      // Show file info in the drop zone
+      document.getElementById('drop-zone-content').classList.add('hidden');
+      document.getElementById('file-selected-info').classList.remove('hidden');
+      document.getElementById('file-name-display').textContent = file.name;
+      document.getElementById('file-size-display').textContent = `(${formatFileSize(file.size)})`;
+
+      // Enable upload button only if wallet is connected
+      if (connectedAddress) {
+        document.getElementById('btn-upload').disabled = false;
+      }
+
+      addStatusLog(`File selected: <span class="text-indigo-300">${file.name}</span> (${formatFileSize(file.size)})`, 'info');
+    }
+
+    // ╔═══════════════════════════════════════════════════════╗
+    // ║  WALLET CONNECTION                                    ║
+    // ╚═══════════════════════════════════════════════════════╝
+    async function connectWallet() {
+      try {
+        // ── Guard: file:// protocol blocks MetaMask ──
+        if (window.location.protocol === 'file:') {
+          addStatusLog('❌ Cannot connect: page is open via file:// protocol. Serve via localhost instead.', 'error');
+          document.getElementById('protocol-warning').classList.remove('hidden');
+          return;
+        }
+
+        // Check if MetaMask is installed
+        if (typeof window.ethereum === 'undefined') {
+          addStatusLog('MetaMask not detected. Please install MetaMask extension.', 'error');
+          alert('MetaMask is not installed. Please install it from https://metamask.io');
+          return;
+        }
+
+        addStatusLog('Requesting MetaMask connection...', 'loading');
+
+        // Request account access
+        const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+
+        if (!accounts || accounts.length === 0) {
+          addStatusLog('No accounts returned from MetaMask.', 'error');
+          return;
+        }
+
+        connectedAddress = accounts[0];
+
+        // Switch to Polygon Amoy Testnet if not already on it
+        try {
+          await window.ethereum.request({
+            method: 'wallet_switchEthereumChain',
+            params: [{ chainId: CONFIG.AMOY_CHAIN_ID }],
+          });
+          addStatusLog('Switched to Polygon Amoy Testnet', 'success');
+        } catch (switchError) {
+          // Chain not added — attempt to add it
+          if (switchError.code === 4902) {
+            try {
+              await window.ethereum.request({
+                method: 'wallet_addEthereumChain',
+                params: [{
+                  chainId: CONFIG.AMOY_CHAIN_ID,
+                  chainName: 'Polygon Amoy Testnet',
+                  nativeCurrency: { name: 'MATIC', symbol: 'MATIC', decimals: 18 },
+                  rpcUrls: ['https://rpc-amoy.polygon.technology/'],
+                  blockExplorerUrls: ['https://amoy.polygonscan.com/'],
+                }],
+              });
+              addStatusLog('Polygon Amoy Testnet added & selected', 'success');
+            } catch (addError) {
+              addStatusLog('Failed to add Polygon Amoy network', 'error');
+              return;
+            }
+          } else {
+            addStatusLog(`Network switch failed: ${switchError.message}`, 'warning');
+          }
+        }
+
+        // Initialize ethers.js provider, signer, and contract
+        provider = new ethers.BrowserProvider(window.ethereum);
+        signer = await provider.getSigner();
+        contract = new ethers.Contract(CONFIG.CONTRACT_ADDRESS, CONFIG.CONTRACT_ABI, signer);
+
+        // Update UI — hide connect button, show address
+        document.getElementById('btn-connect-wallet').classList.add('hidden');
+        document.getElementById('wallet-address-display').classList.remove('hidden');
+        document.getElementById('wallet-address-display').classList.add('flex');
+        document.getElementById('wallet-address').textContent = shortenAddress(connectedAddress);
+        document.getElementById('wallet-status-text').textContent = 'Connected';
+        document.getElementById('wallet-status-text').classList.remove('text-slate-500');
+        document.getElementById('wallet-status-text').classList.add('text-emerald-500');
+        document.getElementById('network-badge').classList.remove('hidden');
+
+        // Enable upload button if file is already selected
+        if (selectedFile) {
+          document.getElementById('btn-upload').disabled = false;
+        }
+
+        addStatusLog(`Wallet connected: <span class="text-emerald-300">${shortenAddress(connectedAddress)}</span>`, 'success');
+
+        // Load existing files from smart contract
+        await loadUserFiles();
+
+      } catch (err) {
+        console.error('Wallet connection error:', err);
+        addStatusLog(`Connection failed: ${err.message || 'Unknown error'}`, 'error');
+      }
+    }
+
+    // ╔═══════════════════════════════════════════════════════╗
+    // ║  IPFS UPLOAD (Pinata)                                 ║
+    // ╚═══════════════════════════════════════════════════════╝
+    async function uploadToIPFS(file) {
+      addStatusLog('⚡ Pushing to IPFS via Pinata...', 'loading');
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      // Optional metadata for Pinata
+      const metadata = JSON.stringify({ name: file.name });
+      formData.append('pinataMetadata', metadata);
+
+      const response = await fetch(CONFIG.PINATA_API_URL, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${CONFIG.PINATA_JWT}`,
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorBody = await response.text();
+        throw new Error(`Pinata upload failed (${response.status}): ${errorBody}`);
+      }
+
+      const result = await response.json();
+      addStatusLog(`IPFS pinned! CID: <span class="text-cyan-300">${result.IpfsHash}</span>`, 'success');
+      return result.IpfsHash;
+    }
+
+    // ╔═══════════════════════════════════════════════════════╗
+    // ║  SMART CONTRACT INTERACTION                           ║
+    // ╚═══════════════════════════════════════════════════════╝
+    async function storeOnChain(cid) {
+      addStatusLog('Sending transaction to smart contract...', 'loading');
+
+      const tx = await contract.uploadFile(cid);
+      addStatusLog(`Transaction submitted: <span class="text-indigo-300">${shortenAddress(tx.hash)}</span>`, 'loading');
+      addStatusLog('Confirming blockchain transaction...', 'loading');
+
+      const receipt = await tx.wait();
+      addStatusLog(`Transaction confirmed in block <span class="text-violet-300">#${receipt.blockNumber}</span>`, 'success');
+      return receipt;
+    }
+
+    // ╔═══════════════════════════════════════════════════════╗
+    // ║  FULL UPLOAD FLOW                                     ║
+    // ╚═══════════════════════════════════════════════════════╝
+    async function uploadFile() {
+      if (!selectedFile) {
+        addStatusLog('No file selected.', 'warning');
+        return;
+      }
+      if (!connectedAddress || !contract) {
+        addStatusLog('Please connect your wallet first.', 'warning');
+        return;
+      }
+
+      const uploadBtn = document.getElementById('btn-upload');
+      const uploadBtnText = document.getElementById('upload-btn-text');
+
+      // Set loading state
+      uploadBtn.disabled = true;
+      uploadBtnText.innerHTML = `
+        <svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        ⚡ Pushing to IPFS...
+      `;
+
+      try {
+        // Step 1: Upload to IPFS
+        const cid = await uploadToIPFS(selectedFile);
+
+        // Step 2: Update button text for blockchain step
+        uploadBtnText.innerHTML = `
+          <svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+          Recording on blockchain...
+        `;
+
+        // Step 3: Store CID on smart contract
+        await storeOnChain(cid);
+
+        // Step 4: Refresh file list
+        addStatusLog('Refreshing vault...', 'loading');
+        await loadUserFiles();
+
+        addStatusLog('🎉 File permanently stored! Upload complete.', 'success');
+
+        // Reset file input
+        selectedFile = null;
+        document.getElementById('file-input').value = '';
+        document.getElementById('drop-zone-content').classList.remove('hidden');
+        document.getElementById('file-selected-info').classList.add('hidden');
+
+      } catch (err) {
+        console.error('Upload error:', err);
+        addStatusLog(`Upload failed: ${err.message || 'Unknown error'}`, 'error');
+      } finally {
+        // Reset button state
+        uploadBtn.disabled = !selectedFile;
+        uploadBtnText.innerHTML = `
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+          </svg>
+          Upload File
+        `;
+      }
+    }
+
+    // ╔═══════════════════════════════════════════════════════╗
+    // ║  LOAD ON-CHAIN FILES                                  ║
+    // ╚═══════════════════════════════════════════════════════╝
+    async function loadUserFiles() {
+      if (!contract) return;
+
+      const listContainer = document.getElementById('vault-file-list');
+      const refreshIcon = document.getElementById('refresh-icon');
+
+      // Add spin animation to refresh icon
+      refreshIcon.classList.add('animate-spin');
+
+      try {
+        addStatusLog('Fetching files from smart contract...', 'loading');
+
+        const files = await contract.getUserFiles();
+
+        listContainer.innerHTML = '';
+
+        if (!files || files.length === 0) {
+          listContainer.innerHTML = `
+            <div class="flex flex-col items-center justify-center py-10 text-slate-600">
+              <svg class="w-12 h-12 mb-3 text-slate-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/>
+              </svg>
+              <p class="text-sm font-medium">Vault is empty</p>
+              <p class="text-xs text-slate-700 mt-1">Upload a file to get started</p>
+            </div>
+          `;
+          document.getElementById('vault-footer').classList.add('hidden');
+          addStatusLog('Vault is empty — no files stored yet.', 'info');
+          return;
+        }
+
+        files.forEach((cid, index) => {
+          const entry = document.createElement('a');
+          entry.href = `${CONFIG.IPFS_GATEWAY}${cid}`;
+          entry.target = '_blank';
+          entry.rel = 'noopener noreferrer';
+          entry.id = `vault-file-${index}`;
+          entry.className = 'file-link flex items-center gap-3 p-3 rounded-xl group cursor-pointer animate-fade-in';
+          entry.style.animationDelay = `${index * 0.05}s`;
+          entry.innerHTML = `
+            <div class="w-9 h-9 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0 group-hover:bg-indigo-500/20 transition-colors">
+              <svg class="w-4.5 h-4.5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+              </svg>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-medium text-slate-300 group-hover:text-indigo-300 transition-colors truncate font-mono">${cid}</p>
+              <p class="text-xs text-slate-600 mt-0.5">Pinned on IPFS</p>
+            </div>
+            <svg class="w-4 h-4 text-slate-700 group-hover:text-indigo-400 transition-colors shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+            </svg>
+          `;
+          listContainer.appendChild(entry);
+        });
+
+        // Update footer
+        document.getElementById('vault-footer').classList.remove('hidden');
+        document.getElementById('file-count').textContent = files.length;
+        addStatusLog(`Loaded <span class="text-violet-300">${files.length}</span> file(s) from on-chain vault`, 'success');
+
+      } catch (err) {
+        console.error('Failed to load files:', err);
+        addStatusLog(`Failed to load files: ${err.message || 'Unknown error'}`, 'error');
+        listContainer.innerHTML = `
+          <div class="flex items-center gap-3 p-4 rounded-xl bg-red-500/5 border border-red-500/10">
+            <svg class="w-5 h-5 text-red-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <p class="text-sm text-red-300">Failed to load vault. Check console for details.</p>
+          </div>
+        `;
+      } finally {
+        refreshIcon.classList.remove('animate-spin');
+      }
+    }
+
+    // ╔═══════════════════════════════════════════════════════╗
+    // ║  METAMASK EVENT LISTENERS                             ║
+    // ╚═══════════════════════════════════════════════════════╝
+    // ── Show banner immediately if opened via file:// ──
+    if (window.location.protocol === 'file:') {
+      document.getElementById('protocol-warning').classList.remove('hidden');
+      addStatusLog('❌ Page opened via file:// — MetaMask is blocked. Serve via http://localhost instead.', 'error');
+    }
+
+    if (typeof window.ethereum !== 'undefined') {
+      window.ethereum.on('accountsChanged', (accounts) => {
+        if (accounts.length === 0) {
+          // Disconnected
+          connectedAddress = null;
+          provider = null;
+          signer = null;
+          contract = null;
+          document.getElementById('btn-connect-wallet').classList.remove('hidden');
+          document.getElementById('wallet-address-display').classList.add('hidden');
+          document.getElementById('wallet-address-display').classList.remove('flex');
+          document.getElementById('wallet-status-text').textContent = 'Not connected';
+          document.getElementById('wallet-status-text').classList.add('text-slate-500');
+          document.getElementById('wallet-status-text').classList.remove('text-emerald-500');
+          document.getElementById('network-badge').classList.add('hidden');
+          document.getElementById('btn-upload').disabled = true;
+          addStatusLog('Wallet disconnected', 'warning');
+        } else {
+          addStatusLog('Account changed — reconnecting...', 'loading');
+          connectWallet();
+        }
+      });
+
+      window.ethereum.on('chainChanged', () => {
+        addStatusLog('Network changed — reloading...', 'warning');
+        window.location.reload();
+      });
+    }
+  </script>
+</body>
+</html>
